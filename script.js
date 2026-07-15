@@ -1,67 +1,135 @@
-function factorial(n) {
-    if(n < 0n) {
-        return "error";
-    }
-    if(n === 0n || n === 1n) {
-        return 1n;
-    }
-    if(n > 1n) {
-        return factorial(n - 1n) * n;
-    }
-}
-class BigArray {
-    constructor() {
-        this.data = Object.create(null); // No prototype overhead
-        this.length = 0n; // Use BigInt for tracking size
-    }
-    push(value) {
-        this.data[this.length.toString()] = value;
-        this.length = this.length + 1n;
-    }
-    get(index) {
-        return this.data[index.toString()];
-    }
-    pop() {
-        this.data[(this.length - 1n).toString()] = null;
-        this.length = this.length - 1n;
-        
-    }
-    remove(index) {
-        var i = index;
-        if(0n <= index && index < this.length) {
-            for(i = index; i < this.length - 1n; i = i + 1n) {
-                this.data[i.toString()] = this.data[(i + 1n).toString()];
-                this.data[(i + 1n).toString()] = null;
-             }
+//Harvey Friedman FPCI function
+function factorial(z) {
+        if (z < 0n) return "error";
+        if (z === 0n || z === 1n) return 1n;
+        if(z > 1n) {
+            return z * factorial(z - 1n);
         }
     }
-}
-function poly(x) {
-    var i = 1n;
-    var y = x["0n"]
-    for(i = 1n; i < x.length; i = i + 1n) {
-        y = y + x[i.toString()];
+class FinitePromiseGame {
+    constructor(polyP, polyQ, k, n, s, m, strict) {
+        this.polyP = polyP;
+        this.polyQ = polyQ;
+        this.k = k;
+        this.maxRounds = n;
+        this.boundS = s;
+        this.strict = strict;
+
+        this.bobHistory = new Set();
+        this.currentRound = 1;
+        this.gameOver = false;
+        
+        this.bobPromises = []; 
     }
-    return y;
-}
-function isInv(P, x) {
-    var i = 0n;
-    for(i = 0n; i < P.length; i = i + 1n) {
-        if(P[i.toString()] < 0n || (P[i.toString()] % 2n == 0n ? P[i.toString()] >= x / 2n : P[i.toString()] > x / 2n)) {
+
+
+    hasSpecialInversion(poly, x) {
+        if (x <= 0) return false;
+        const limit = Math.floor(x / 2);
+        if (limit <= 0) return false;
+
+        const search = (currentY) => {
+            if (currentY.length === this.k) {
+                return poly(currentY) === x;
+            }
+            for (let val = 1; val < limit; val++) {
+                if (this.bobHistory.has(val)) {
+                    if (search([...currentY, val])) return true;
+                }
+            }
             return false;
+        };
+        return search([]);
+    }
+
+    validateNathanOffering(x, type, sourceArgs = []) {
+        if (x < -this.boundS || x > this.boundS) {
+            throw new Error(` ${x} is not a valid offer [-${this.boundS}, ${this.boundS}].`);
         }
-    }
-    var q = poly(P);
-    if(q === x) {
+
+        for (let arg of sourceArgs) {
+            if (!this.bobHistory.has(arg)) {
+                throw new Error(` ${arg} has not been played by Bob.`);
+            }
+        }
+
+        switch (type) {
+            case 'POLY_P':
+                if (sourceArgs.length !== this.k || this.polyP(sourceArgs) !== x) return false;
+                break;
+            case 'POLY_Q':
+                if (sourceArgs.length !== this.k || this.polyQ(sourceArgs) !== x) return false;
+                break;
+            case 'DOUBLE_FACT':
+                if (sourceArgs.length !== 1 || factorial(factorial(sourceArgs[0])) !== x) return false;
+                break;
+            default:
+                return false;
+        }
         return true;
-    else {
-        return false;
     }
-}
-function G(P, Q, n, s) {
-    var i = 0n;
-    var Wojtek = new BigArray();
-    for(i = 0n; i < n; i = i + 1n) {
+
+
+    bobAccepts(x) {
+        if (this.gameOver) return "Game over!";
         
+        this.bobHistory.add(x);
+        this.bobPromises.push({ type: 'ACCEPT', value: x });
+        
+        return this.checkGameStatus();
+    }
+
+    bobRejects(x, inversionY) {
+        if (this.gameOver) return "Game over!";
+        
+        if (inversionY.length !== this.k) {
+            this.gameOver = true;
+            return "Bob loses: inversion incorrect length.";
+        }
+
+        const isPInversion = this.polyP(inversionY) === x;
+        const isQInversion = this.polyQ(inversionY) === x;
+        const boundsCheck = inversionY.every(y => y > 0 && y < x / 2);
+
+        if (!(isPInversion || isQInversion) || !boundsCheck) {
+            this.gameOver = true;
+            return "Bob loses: invalid inversion";
+        }
+
+        inversionY.forEach(y => this.bobHistory.add(y));
+        this.bobPromises.push({ type: 'REJECT', value: x });
+
+        return this.checkGameStatus();
+    }
+
+
+    checkGameStatus() {
+        for (let promise of this.bobPromises) {
+            if (promise.type === 'ACCEPT') {
+                if (this.hasSpecialInversion(this.polyP, promise.value) || 
+                    this.hasSpecialInversion(this.polyQ, promise.value)) {
+                    this.gameOver = true;
+                    return `Bob loses! Bob broke ACCEPT promise x = ${promise.value}.`;
+                }
+            }
+            if (promise.type === 'REJECT') {
+                if (this.bobHistory.has(promise.value)) {
+                    this.gameOver = true;
+                    return `Bob loses! Bob broke REJECT. Played forbidden x = ${promise.value}.`;
+                }
+            }
+        }
+
+        if (this.currentRound >= this.maxRounds) {
+            this.gameOver = true;
+            return "Nathan loses! Bob did not break any promise!";
+        }
+
+        this.currentRound++;
+        return `Round over! Next round is round ${this.currentRound}.`;
     }
 }
+function FPCI(n) {
+    
+}
+
